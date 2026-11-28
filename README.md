@@ -1,137 +1,214 @@
-# Esquiva la Silueta
+# He-Dogde — Esquiva la Silueta
 
-Videojuego arcade interactivo en tiempo real controlado con tu propio cuerpo frente a la cámara web mediante **MediaPipe Selfie Segmentation**, **OpenCV**, **NumPy** y **Pygame (`pygame-ce`)**.
+Videojuego arcade de supervivencia controlado con los movimientos del cuerpo y las manos frente a una cámara web. El proyecto utiliza **Python**, **Pygame (pygame-ce)**, **OpenCV** y **MediaPipe** para detectar la silueta, seguir las manos y convertir los movimientos del jugador en controles dentro del juego.
 
-Tu silueta segmentada aparece en pantalla con estética neón futurista y debes moverte físicamente (inclinarte, desplazarte, agacharte) para esquivar obstáculos durante **5 minutos** y sobrevivir hasta el final.
-
----
-
-## Requisitos del Sistema
-
-- **Python 3.10+** (probado en **Python 3.14**)
-- Cámara web funcional (o usar el parámetro `--demo` para probar sin cámara física)
-- Conexión a internet la primera vez únicamente si se requiere descargar el modelo `.tflite` (ya incluido/auto-descargable en `models/selfie_segmenter_landscape.tflite`)
+El objetivo es esquivar meteoritos, fragmentos, láseres y rayos laterales durante una partida de **5 minutos**, recolectando orbes para conseguir puntos, recuperar vidas o activar un escudo.
 
 ---
 
-## Instalación y Configuración
+## Características principales
 
-El proyecto incluye soporte para entorno virtual `.venv` y dependencias fijadas en `requirements.txt` (usando `pygame-ce`, que expone exactamente el módulo `pygame` con soporte nativo para Python 3.14).
+### Detección corporal y de manos
+
+- **Silueta en tiempo real:** MediaPipe Selfie Segmentation separa al jugador del fondo y genera la silueta visual del juego.
+- **Resolución de segmentación:** análisis de la silueta a `640 × 360`.
+- **Máscara ajustada:** umbral `0.48` y suavizado temporal `0.78` para equilibrar precisión y estabilidad.
+- **Seguimiento de manos:** análisis a `720 × 405`, con suavizado de movimiento y memoria breve cuando una mano deja de detectarse.
+- **Puño abierto/cerrado:** el juego reconoce el gesto de cerrar el puño y conserva la mecánica de interacción por gestos.
+- **Movimientos rápidos:** el seguimiento prioriza la respuesta a desplazamientos bruscos sin eliminar el filtrado que ayuda a evitar vibraciones.
+- **Núcleo Vital:** MediaPipe Pose ayuda a ubicar el punto de impacto en el pecho. Si la pose pierde referencias, el juego utiliza la máscara como respaldo y conserva temporalmente la última posición válida.
+
+### Mecánicas de juego
+
+- **Meteoritos normales:** atraviesan la pantalla y salen por la parte inferior.
+- **Meteoritos explosivos:** aproximadamente el **45 %** de los meteoritos se genera con capacidad de explotar. Cada uno tiene una altura de detonación aleatoria, dentro de un rango aproximado del 28 % al 82 % de la altura de la pantalla.
+- **Fragmentos de meteorito:** cada explosión libera entre **5 y 7 fragmentos** pequeños que salen disparados en distintas direcciones. Cada fragmento que impacta causa **0.5 vidas de daño**.
+- **Láseres:** aparecen con una advertencia visual antes de activarse.
+- **Rayos laterales:** proyectiles horizontales que entran desde la izquierda o la derecha. Muestran una advertencia antes de desplazarse y pueden aparecer desde la fase 2; en fases avanzadas pueden generarse ataques dobles.
+- **Zonas seguras:** barreras que obligan a desplazarse o agacharse para atravesar el espacio indicado.
+- **Vidas:** la partida comienza con 5 vidas. El HUD también representa las pérdidas de media vida.
+- **Invulnerabilidad tras un impacto:** el jugador recibe un breve periodo de protección después de recibir daño.
+
+### Orbes recolectables
+
+| Orbe | Efecto |
+| --- | --- |
+| Dorada | Otorga `+250` puntos. |
+| Verde | Recupera `+1` vida; si ya se alcanzó el máximo, otorga `+400` puntos. |
+| Azul | Activa un escudo temporal durante **7 segundos**. El escudo protege contra los peligros mientras está activo. |
+| Arcoíris | Orbe especial con una probabilidad de aparición del **3.5 %**. Recupera hasta **2 vidas**; si ya se tiene el máximo de vidas, otorga `+800` puntos. |
+
+Las orbes pueden recolectarse al entrar en contacto con el Núcleo Vital o mediante la mecánica de atracción magnética activada con el puño cerrado.
+
+### Interacción con las manos
+
+- **Atracción magnética:** al cerrar el puño cerca de una orbe, esta puede engancharse a un haz de energía y ser llevada hacia el Núcleo Vital para recogerla.
+- **Escudo elástico del Núcleo Vital:** cerrar el puño sobre el núcleo permite moverlo dentro de la silueta para esquivar; al abrir la mano, vuelve hacia su posición central.
+
+---
+
+## Fases de dificultad
+
+La duración predeterminada es de **5 minutos**, dividida en cuatro fases:
+
+1. **Fase 1 — Calentamiento (0:00–1:00):** meteoritos y aprendizaje del movimiento.
+2. **Fase 2 — Láseres (1:00–2:30):** se incorporan láseres y rayos laterales con advertencias previas.
+3. **Fase 3 — Zonas seguras (2:30–4:00):** aparecen barreras con espacios seguros que requieren desplazarse o agacharse.
+4. **Fase 4 — Clímax final (4:00–5:00):** combinación más intensa de meteoritos, láseres, rayos laterales y zonas seguras.
+
+---
+
+## Requisitos
+
+- Python **3.10 o superior**.
+- Cámara web para jugar en modo normal.
+- Windows, Linux o macOS.
+- Los modelos de MediaPipe están incluidos en la carpeta `models/`; si falta alguno, el programa puede intentar obtenerlo según la configuración del proyecto.
+
+## Instalación
+
+Abre una terminal en la carpeta del proyecto y ejecuta:
+
+### Windows (PowerShell)
+
+```powershell
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+Si PowerShell no permite activar el entorno virtual, puedes instalar y ejecutar usando directamente el intérprete del entorno:
+
+```powershell
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+### Linux / macOS
 
 ```bash
-# 1. Crear entorno virtual (si aún no existe)
 python3 -m venv .venv
-
-# 2. Activar el entorno virtual
-source .venv/bin/activate   # En Linux / macOS
-# .venv\Scripts\activate    # En Windows
-
-# 3. Instalar dependencias
-pip install --upgrade pip
+source .venv/bin/activate
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
 ---
 
-## Cómo Ejecutar el Juego
+## Cómo ejecutar
 
-### Modo Normal (con Cámara Web)
+### Modo normal (con cámara web)
+
 ```bash
 python main.py
 ```
 
-Si tienes varias cámaras conectadas, puedes seleccionar otra con `--camera`:
+Para seleccionar otra cámara:
+
 ```bash
 python main.py --camera 1
 ```
 
-### Modo Demo (sin Cámara Web)
-Para probar todas las mecánicas (incluidos gestos de puño y escudo elástico) sin webcam física:
+### Modo demo (sin cámara web)
+
 ```bash
 python main.py --demo
 ```
-En modo `--demo`, mueve el cuerpo con **flechas / WASD**, agáchate con **`C`** o **`Flecha Abajo`**, mueve tu mano virtual con el **ratón** y mantén **clic izquierdo** o **`F`** para cerrar el **puño**.
 
-### Opciones Adicionales
-- `--windowed` : Inicia en modo ventana redimensionable en lugar de pantalla completa nativa (por defecto inicia en pantalla completa).
-- `--scale 1.0` : Factor de escala de la silueta neón (por defecto `1.0`, silueta completa inmersiva).
-- `--duration 60` : Cambia la duración de la partida en segundos (por defecto `300.0`, equivalente a 5:00 minutos, escalando proporcionalmente las 4 fases).
-- `--width 1280 --height 720` : Ajusta la resolución virtual del lienzo de juego (16:9 HD, escalado y centrado proporcionalmente en cualquier monitor).
+En el modo demo:
+
+- Usa las **flechas** o **WASD** para mover el cuerpo.
+- Usa `C` o **Flecha abajo** para agacharte.
+- Mueve la mano virtual con el ratón.
+- Mantén clic izquierdo o `F` para simular el puño cerrado.
+
+### Opciones de ejecución
+
+| Opción | Descripción |
+| --- | --- |
+| `--camera 1` | Selecciona el índice de cámara indicado. |
+| `--demo` | Ejecuta el juego sin cámara física. |
+| `--windowed` | Inicia en modo ventana en lugar de pantalla completa. |
+| `--scale 1.0` | Ajusta la escala visual de la silueta. |
+| `--duration 60` | Cambia la duración de la partida a 60 segundos. |
+| `--width 1280 --height 720` | Ajusta la resolución virtual del juego. |
 
 ---
-
-### Windows (PowerShell)
-```powershell
-py -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-.venv\Scripts\python.exe main.py --windowed
-```
-
-## Fondo negro
-Botón en pantalla "FONDO NEGRO" (abajo a la derecha) o tecla `N`: deja el fondo totalmente negro y muestra solo tu silueta.
-
-## Dificultad
-Ajusta `METEOR_RATE_MULT`, `METEOR_SPEED_MULT` y `METEOR_DOUBLE_CHANCE` en `config.py`.
-
-## Música
-La música de fondo se sintetiza en memoria (sin archivos) y sube de intensidad con cada fase.
-Para usar tu propia canción, crea una carpeta `music/` y coloca un `.ogg`, `.mp3` o `.wav`;
-se reproducirá en bucle en lugar de la música generada. La tecla `M` silencia todo el audio.
 
 ## Controles
 
-| Tecla / Acción | Función |
-| :--- | :--- |
-| `ESPACIO` / `ENTER` | Iniciar partida desde el menú (o reiniciar en pantalla final) |
-| `F11` | Alternar entre pantalla completa nativa y modo ventana |
-| `P` | Pausar / Reanudar la partida |
-| `R` | Reiniciar partida rápidamente (en pausa o fin de juego) |
-| `V` | Volver al menú principal (en pausa o fin de juego) |
-| `B` | Alternar fondo entre cámara atenuada y fondo oscuro futurista |
-| `M` | Silenciar / Activar efectos de sonido |
-| `D` o `F3` | Mostrar/ocultar vista de diagnóstico de máscara y estado del Núcleo Vital (`F3` en `--demo`) |
-| `ESC` | Pausar durante partida; salir desde menú, pausa o pantalla final |
+| Tecla / acción | Función |
+| --- | --- |
+| `ESPACIO` / `ENTER` | Iniciar partida o reiniciar desde la pantalla final. |
+| `F11` | Alternar entre pantalla completa y modo ventana. |
+| `P` | Pausar o reanudar. |
+| `R` | Reiniciar rápidamente desde pausa o fin de juego. |
+| `V` | Volver al menú principal. |
+| `B` | Alternar el estilo del fondo. |
+| `N` | Activar o desactivar el fondo negro. |
+| `M` | Silenciar o activar el audio. |
+| `D` / `F3` | Mostrar u ocultar información de diagnóstico. |
+| `ESC` | Pausar durante la partida o salir desde los menús. |
 
 ---
 
-## Mecánicas y Curva de 5 Minutos
+## Configuración
 
-- **Núcleo Vital en el Pecho (Estilo Bullet-Hell):** La silueta neón completa se dibuja mediante **MediaPipe Selfie Segmentation**, mientras **MediaPipe Pose** (`PoseLandmarker Lite`) detecta ambos hombros para situar un **Núcleo Vital** (radio `22 px`) exactamente en el centro del pecho (`mid_y + 15%` de la distancia entre hombros). Solo los impactos sobre ese núcleo quitan vidas, permitiendo esquivas milimétricas incluso cerca de la cámara.
-- **Sistema de Respaldo en 3 Niveles:**
-  1. **Pose + Suavizado Lerp (`0.35`):** Rastreo estable de hombros sin vibraciones.
-  2. **Centroide de Máscara:** Si `Pose` pierde los hombros, el núcleo sigue suavemente el centro de masa superior-central de la silueta segmentada.
-  3. **Memoria:** Si sales del encuadre o se tapa la cámara, el núcleo permanece en su última posición válida con el aviso `"BUSCANDO SEÑAL..."` sin detener el juego.
-- **Vidas e Invulnerabilidad:** Empiezas con **5 vidas** y obtienes **1.5 segundos de escudo/invulnerabilidad** (parpadeo blanco/rojo en el núcleo) tras recibir un golpe.
-- **Extremidades Reforzadas:** La máscara de `Selfie Segmentation` aplica dilatación ligera y suavizado gaussiano para no recortar brazos/manos rápidos, reforzada con un trazo neón esquelético de **MediaPipe Pose** sobre hombros, codos, muñecas, caderas, rodillas y tobillos.
-- **Gestos de Mano y Puño Cerrado (`MediaPipe Hands`):** Rastrea ambas manos en tiempo real mostrando un cursor **cian abierto** o **dorado/magenta contraído** al cerrar el puño:
-  - **Mecánica A · Atracción Magnética de Orbes:** Cierra el puño dentro de `130 px` de un orbe para engancharlo con un haz de energía y llévalo hasta tu corazón para absorberlo (`+250 pts` o `+1 Vida`). Si abres la mano antes, el orbe se libera.
-  - **Mecánica B · Escudo Elástico del Núcleo Vital:** Cierra el puño sobre tu corazón y muévelo libremente **dentro de tu silueta** para esquivar impactos directos al pecho; al abrir la mano regresa elásticamente al centro del pecho.
-- **Orbes Recolectables:**
-  - **Orbes Dorados:** `+250` puntos extra al tocarlos o llevarlos a tu núcleo (`46 px` de radio de absorción).
-  - **Orbes Verdes:** Recuperan `+1 vida` (o `+400` puntos si ya tienes el máximo).
+Los principales parámetros de detección, dificultad, colores y aparición de elementos se encuentran en `config.py`.
 
-### Fases de Dificultad
-1. **Minuto 0:00 – 1:00 (`FASE 1 · CALENTAMIENTO`):** Meteoritos que caen desde arriba a velocidad moderada.
-2. **Minuto 1:00 – 2:30 (`FASE 2 · LÁSERES`):** Se suman rayos láser horizontales y verticales con **1.5s de advertencia parpadeante** antes de activarse.
-3. **Minuto 2:30 – 4:00 (`FASE 3 · HOLE IN THE WALL`):** Barreras que cubren casi toda la pantalla excepto una **zona segura verde** (*¡Agáchate!*, *¡A la izquierda!*, *¡A la derecha!*, *¡Al centro!*, etc.) con cuenta regresiva visual.
-4. **Minuto 4:00 – 5:00 (`FASE 4 · CLÍMAX FINAL`):** Combinación rápida de meteoritos, láseres y zonas seguras hasta completar los **05:00** (Victoria).
+Algunos valores actuales relevantes:
+
+| Parámetro | Valor | Uso |
+| --- | ---: | --- |
+| `SEG_WIDTH × SEG_HEIGHT` | `640 × 360` | Resolución de análisis de silueta. |
+| `MASK_THRESHOLD` | `0.48` | Umbral de la máscara corporal. |
+| `MASK_TEMPORAL_ALPHA` | `0.78` | Suavizado temporal de la máscara. |
+| `HAND_INPUT_WIDTH × HAND_INPUT_HEIGHT` | `720 × 405` | Resolución de análisis de manos. |
+| `METEOR_EXPLOSIVE_CHANCE` | `0.45` | Probabilidad de que un meteorito sea explosivo. |
+| `RAINBOW_ORB_CHANCE` | `0.035` | Probabilidad de aparición de la orbe arcoíris. |
+| `SHIELD_DURATION` | `7.0` segundos | Duración del escudo azul. |
+
+La dificultad de los meteoritos también puede ajustarse mediante los multiplicadores y probabilidades definidos en `config.py`.
 
 ---
 
-## Estructura del Proyecto
+## Música y audio
 
-- `main.py` — Punto de entrada, argumentos CLI y ciclo de vida de recursos.
-- `config.py` — Constantes de resolución, umbrales de máscara, paleta neón y definición de fases.
-- `segmentation.py` — Hilo de captura de webcam con ajuste 16:9 sin deformación, espejo horizontal (`cv2.flip`), MediaPipe Selfie Segmentation + Pose (`pose_landmarker_lite.task`) + Hands (`hand_landmarker.task`) en `480×270`, detección de puño cerrado (`detect_fist`), respaldo en 3 niveles y renderizado a `1280×720`.
-- `obstacles.py` — Obstáculos (`Meteor`, `Laser`, `SafeZoneWall`), coleccionables (`Orb`) con colisión circular precisa contra el Núcleo Vital y efectos (`Particle`, `FloatingText`).
-- `game.py` — Máquina de estados (`MENU`, `PLAYING`, `PAUSED`, `GAME_OVER`, `VICTORY`), lienzo virtual `1280×720` escalado centrado en pantalla completa, director de fases, colisiones al núcleo y HUD.
-- `audio.py` — Sintetizador de efectos arcade en memoria con `numpy` y `pygame.mixer`.
-- `requirements.txt` — Versiones exactas de dependencias.
+El proyecto incluye efectos de sonido arcade y música de fondo. La tecla `M` permite silenciar o reactivar el audio. Si el equipo no dispone de un dispositivo de sonido utilizable, el juego puede continuar sin audio.
 
 ---
 
-## Solución de Problemas
+## Estructura del proyecto
 
-- **No detecta bien mi silueta:** Aléjate un poco de la cámara para mostrar torso y hombros dentro del marco de calibración, evita contraluz fuerte detrás de ti y asegúrate de tener iluminación frontal uniforme.
-- **Sin cámara web física o permiso denegado:** Usa `python main.py --demo` para probar el juego completo sin webcam.
-- **Error de audio en entornos sin tarjeta de sonido:** El módulo `audio.py` detecta automáticamente la falta de dispositivo de audio y continúa en modo silencioso sin cerrar el juego.
+```text
+He-Dogde-main/
+├── main.py             # Entrada del programa y argumentos de ejecución
+├── config.py           # Constantes, colores, detección y dificultad
+├── segmentation.py     # Cámara, silueta, pose y seguimiento de manos
+├── obstacles.py        # Meteoritos, fragmentos, láseres, rayos, orbes y barreras
+├── game.py             # Lógica principal, fases, colisiones y HUD
+├── audio.py            # Música y efectos de sonido
+├── requirements.txt    # Dependencias de Python
+├── models/             # Modelos de MediaPipe
+└── music/              # Música del juego
+```
+
+---
+
+## Solución de problemas
+
+- **La silueta pierde partes del cuerpo:** mejora la iluminación frontal, evita que el fondo tenga colores similares a tu ropa y procura mantener el cuerpo dentro del encuadre.
+- **La mano desaparece por momentos:** comprueba que esté bien iluminada y que no quede fuera del campo de visión de la cámara.
+- **La detección va lenta:** cierra aplicaciones que estén usando la cámara o consumiendo muchos recursos del equipo.
+- **No hay cámara disponible:** utiliza `python main.py --demo` para probar las mecánicas sin webcam.
+- **No se escucha el audio:** verifica el dispositivo de salida y que el juego no esté silenciado con `M`.
+
+---
+
+## Tecnologías utilizadas
+
+- **Python** — lenguaje principal.
+- **Pygame CE** — ventana, gráficos, eventos y lógica arcade.
+- **OpenCV** — captura y procesamiento de imagen.
+- **MediaPipe** — segmentación corporal, estimación de pose y detección de manos.
+- **NumPy** — operaciones numéricas y generación de audio.

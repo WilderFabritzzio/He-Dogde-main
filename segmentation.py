@@ -82,6 +82,11 @@ _TINT_PALETTES = {
         "glow": np.array([0.12, 0.95, 0.52], dtype=np.float32),
         "edge": np.array([195, 255, 225], dtype=np.uint8),
     },
+    "shield_glow": {
+        "fill": np.array([60, 140, 245], dtype=np.uint8),
+        "glow": np.array([0.18, 0.55, 1.0], dtype=np.float32),
+        "edge": np.array([200, 230, 255], dtype=np.uint8),
+    },
     "gold_glow": {
         "fill": np.array([245, 198, 42], dtype=np.uint8),
         "glow": np.array([0.98, 0.78, 0.15], dtype=np.float32),

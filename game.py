@@ -26,6 +26,7 @@ from config import (
     COLOR_MUTED,
     COLOR_ORB_GOLD,
     COLOR_ORB_HEAL,
+    COLOR_ORB_SHIELD,
     COLOR_PANEL_BG,
     COLOR_PANEL_BORDER,
     COLOR_SAFE,
@@ -45,6 +46,14 @@ from config import (
     ORB_HEAL_FULL_BONUS,
     PHASES,
     SURVIVAL_POINTS_PER_SECOND,
+    SHIELD_DURATION,
+    SHIELD_ORB_CHANCE,
+    SIDE_BOLT_WARNING,
+    SIDE_BOLT_LENGTH,
+    SIDE_BOLT_THICKNESS,
+    SIDE_BOLT_SPEED,
+    SIDE_BOLT_INTERVAL,
+    SIDE_BOLT_DOUBLE_CHANCE,
     TARGET_FPS,
     VIRTUAL_H,
     VIRTUAL_W,
@@ -52,7 +61,7 @@ from config import (
     WINDOW_TITLE,
 )
 from config import CORE_CLAMP_TO_SILHOUETTE, METEOR_DOUBLE_CHANCE, METEOR_PHASE_SPEED, METEOR_RATE_MULT, METEOR_SPEED_MULT
-from obstacles import FloatingText, Laser, Meteor, Obstacle, Orb, Particle, SafeZoneWall
+from obstacles import FloatingText, Laser, Meteor, Obstacle, Orb, Particle, SafeZoneWall, SideBolt
 from segmentation import HandState, SilhouetteSegmenter, TrackingFrame
 
 
@@ -142,6 +151,7 @@ class EsquivaLaSiluetaGame:
         self.score = 0.0
         self.current_phase_idx = 0
         self.invuln_timer = 0.0
+        self.shield_timer = 0.0
         self.hit_flash_timer = 0.0
         self.orb_flash_timer = 0.0
         self.orb_flash_kind = "gold"
@@ -167,6 +177,7 @@ class EsquivaLaSiluetaGame:
         self._laser_timer = 1.6
         self._wall_timer = 2.0
         self._orb_timer = 7.5
+        self._side_bolt_timer = 6.0
         self._last_wall_pattern: Optional[str] = None
         self._last_laser_orient = "horizontal"
 
@@ -272,6 +283,7 @@ class EsquivaLaSiluetaGame:
         self._reset_grabs()
         if clear_invuln:
             self.invuln_timer = 0.0
+            self.shield_timer = 0.0
 
     def _build_grid_surface(self) -> pygame.Surface:
         """Create a pre-rendered futuristic coordinate grid with subtle alpha."""
@@ -302,6 +314,7 @@ class EsquivaLaSiluetaGame:
         self._laser_timer = 1.4
         self._wall_timer = 1.8
         self._orb_timer = 8.0
+        self._side_bolt_timer = 6.0
         self._last_wall_pattern = None
         self._last_laser_orient = "horizontal"
 
@@ -693,9 +706,39 @@ class EsquivaLaSiluetaGame:
         )
         self.sfx.play("wall_warn")
 
+    def _spawn_side_bolts(self, phase_number: int) -> None:
+        """Spawn a warning and then a fast horizontal bolt from one screen edge."""
+        idx = min(3, max(0, phase_number - 1))
+        _bx, by, _bw, bh = self.segmenter.get_silhouette_bounds()
+        low = max(145.0, float(by + 35))
+        high = min(float(self.height - 75), float(by + bh - 35))
+        if high <= low:
+            low, high = 150.0, float(self.height - 80)
+        y1 = self.rng.uniform(low, high)
+        side = self.rng.choice(("left", "right"))
+        kwargs = dict(
+            speed=SIDE_BOLT_SPEED[idx],
+            warning_duration=SIDE_BOLT_WARNING,
+            length=SIDE_BOLT_LENGTH,
+            thickness=SIDE_BOLT_THICKNESS,
+            screen_size=(self.width, self.height),
+        )
+        self.obstacles.append(SideBolt(side=side, y=y1, **kwargs))
+        self.sfx.play("laser_warn")
+
+        if self.rng.random() < SIDE_BOLT_DOUBLE_CHANCE[idx]:
+            y2 = self.rng.uniform(low, high)
+            if abs(y2 - y1) < 115.0:
+                y2 = min(high, y1 + 130.0)
+            other_side = "right" if side == "left" else "left"
+            self.obstacles.append(SideBolt(side=other_side, y=y2, **kwargs))
+
     def _spawn_orb(self) -> None:
-        if self.lives < MAX_LIVES and self.rng.random() < 0.42:
+        roll = self.rng.random()
+        if self.lives < MAX_LIVES and roll < 0.35:
             kind = "heal"
+        elif self.shield_timer <= 0.0 and self.rng.random() < SHIELD_ORB_CHANCE:
+            kind = "shield"
         else:
             kind = "gold"
         bx, by, bw, bh = self.segmenter.get_silhouette_bounds()
@@ -736,6 +779,7 @@ class EsquivaLaSiluetaGame:
         self._laser_timer -= dt
         self._wall_timer -= dt
         self._orb_timer -= dt
+        self._side_bolt_timer -= dt
 
         if phase["number"] == 1:
             local_t = frac / 0.20
@@ -787,6 +831,12 @@ class EsquivaLaSiluetaGame:
                     allow_double=(avoid is None and self.rng.random() < 0.45),
                 )
                 self._laser_timer = (3.0 - 0.45 * local_t) * self.rng.uniform(0.88, 1.12)
+
+        # Rayos laterales desde la fase 2; se espacian para dejar tiempo de reacción.
+        if phase["number"] >= 2 and self._side_bolt_timer <= 0.0:
+            if not wall_closing_soon:
+                self._spawn_side_bolts(phase["number"])
+            self._side_bolt_timer = SIDE_BOLT_INTERVAL[phase_idx] * self.rng.uniform(0.88, 1.12)
 
         # Más meteoritos: si el temporizador se reinició en este fotograma, se acorta
         if self._meteor_timer > prev_meteor_timer:
@@ -845,6 +895,14 @@ class EsquivaLaSiluetaGame:
                     self.orb_flash_timer = 0.28
                     self._emit_burst(obs.x, obs.y, COLOR_ORB_HEAL, count=20)
                     self.sfx.play("orb_heal")
+                elif obs.kind == "shield":
+                    self.shield_timer = SHIELD_DURATION
+                    self.orb_flash_kind = "shield"
+                    self.orb_flash_timer = 0.30
+                    self.floating_texts.append(
+                        FloatingText("¡ESCUDO +7s!", obs.x, obs.y, COLOR_ORB_SHIELD, life=1.2, size=25)
+                    )
+                    self._emit_burst(obs.x, obs.y, COLOR_ORB_SHIELD, count=24)
                 else:
                     self.score += ORB_GOLD_POINTS
                     self.orb_flash_kind = "gold"
@@ -857,7 +915,20 @@ class EsquivaLaSiluetaGame:
                     self._emit_burst(obs.x, obs.y, COLOR_ORB_GOLD, count=18)
                     self.sfx.play("orb_gold")
 
-        # 2. Active hazards ONLY damage if they touch the active Vital Core
+        # 2. El escudo azul absorbe cualquier impacto mientras esté activo.
+        if self.shield_timer > 0.0:
+            for hazard in self.obstacles:
+                if (
+                    isinstance(hazard, Meteor)
+                    and hazard.alive
+                    and hazard.is_dangerous_now()
+                    and hazard.collides_with_circle(cx, cy, CORE_RADIUS * 1.7)
+                ):
+                    hazard.alive = False
+                    self._emit_burst(hazard.x, hazard.y, COLOR_ORB_SHIELD, count=14)
+            return
+
+        # 3. Active hazards ONLY damage if they touch the active Vital Core
         if self.invuln_timer > 0.0:
             return
 
@@ -877,6 +948,8 @@ class EsquivaLaSiluetaGame:
                     fx_y = float(obs.pos) if obs.orientation == "horizontal" else cy
                 elif isinstance(obs, SafeZoneWall):
                     obs.hit_player = True
+                    fx_x, fx_y = cx, cy
+                elif isinstance(obs, SideBolt):
                     fx_x, fx_y = cx, cy
                 else:
                     fx_x, fx_y = cx, cy
@@ -907,6 +980,8 @@ class EsquivaLaSiluetaGame:
 
         if self.invuln_timer > 0.0:
             self.invuln_timer = max(0.0, self.invuln_timer - dt)
+        if self.shield_timer > 0.0:
+            self.shield_timer = max(0.0, self.shield_timer - dt)
         if self.hit_flash_timer > 0.0:
             self.hit_flash_timer = max(0.0, self.hit_flash_timer - dt)
         if self.orb_flash_timer > 0.0:
@@ -923,7 +998,7 @@ class EsquivaLaSiluetaGame:
         for obs in self.obstacles:
             obs.update(dt)
             if obs.just_activated:
-                if isinstance(obs, Laser):
+                if isinstance(obs, (Laser, SideBolt)):
                     self.sfx.play("laser_fire")
                 elif isinstance(obs, SafeZoneWall):
                     self.sfx.play("wall_impact")
@@ -968,7 +1043,10 @@ class EsquivaLaSiluetaGame:
             if self.invuln_timer > 0.0 and int(self.invuln_timer * 14.0) % 2 == 0:
                 return "invuln_dim"
             if self.orb_flash_timer > 0.0:
-                return "heal_glow" if self.orb_flash_kind == "heal" else "gold_glow"
+                return {
+                    "heal": "heal_glow",
+                    "shield": "shield_glow",
+                }.get(self.orb_flash_kind, "gold_glow")
         return "normal"
 
     def _draw_panel(
@@ -1141,6 +1219,17 @@ class EsquivaLaSiluetaGame:
         cx, cy = int(round(core_pos[0])), int(round(core_pos[1]))
         now = pygame.time.get_ticks() / 1000.0
 
+        if self.shield_timer > 0.0 and self.state in (self.STATE_PLAYING, self.STATE_PAUSED):
+            if self.shield_timer >= 1.5 or int(self.shield_timer * 10.0) % 2 == 1:
+                bubble_r = int(CORE_RADIUS * 2.15 * (1.0 + 0.04 * math.sin(now * 8.0)))
+                bubble_size = bubble_r * 2 + 12
+                bubble = pygame.Surface((bubble_size, bubble_size), pygame.SRCALPHA)
+                center = (bubble_size // 2, bubble_size // 2)
+                pygame.draw.circle(bubble, (*COLOR_ORB_SHIELD, 38), center, bubble_r)
+                pygame.draw.circle(bubble, (*COLOR_ORB_SHIELD, 230), center, bubble_r, width=4)
+                pygame.draw.circle(bubble, (220, 240, 255, 170), center, bubble_r - 7, width=1)
+                surface.blit(bubble, (cx - bubble_size // 2, cy - bubble_size // 2))
+
         invuln_blink = self.state == self.STATE_PLAYING and self.invuln_timer > 0.0
         blink_white = invuln_blink and (int(self.invuln_timer * 16.0) % 2 == 0)
 
@@ -1231,11 +1320,13 @@ class EsquivaLaSiluetaGame:
             hy = lives_card.top + 48
             self._draw_heart(surface, hx, hy, size=24, filled=(i < self.lives))
 
-        if self.invuln_timer > 0.0:
+        if self.shield_timer > 0.0 or self.invuln_timer > 0.0:
+            active_timer = self.shield_timer if self.shield_timer > 0.0 else self.invuln_timer
+            active_color = COLOR_ORB_SHIELD if self.shield_timer > 0.0 else COLOR_ORB_GOLD
             shield_rect = pygame.Rect(lives_card.left + 158, lives_card.top + 8, 112, 20)
-            pygame.draw.rect(surface, (65, 52, 18), shield_rect, border_radius=6)
-            pygame.draw.rect(surface, COLOR_ORB_GOLD, shield_rect, width=1, border_radius=6)
-            inv_txt = self.font_small.render(f"ESCUDO {self.invuln_timer:.1f}s", True, COLOR_ORB_GOLD)
+            pygame.draw.rect(surface, (14, 36, 70) if self.shield_timer > 0.0 else (65, 52, 18), shield_rect, border_radius=6)
+            pygame.draw.rect(surface, active_color, shield_rect, width=1, border_radius=6)
+            inv_txt = self.font_small.render(f"ESCUDO {active_timer:.1f}s", True, active_color)
             surface.blit(inv_txt, inv_txt.get_rect(center=shield_rect.center))
 
         phase = self._get_phase_for_elapsed(self.elapsed)
@@ -1337,34 +1428,36 @@ class EsquivaLaSiluetaGame:
         self._draw_panel(surface, pill_rect, border_color=cal_col, alpha=210, radius=14)
         surface.blit(pill_surf, pill_surf.get_rect(center=pill_rect.center))
 
-        left_card = pygame.Rect(22, 230, 206, 235)
+        left_card = pygame.Rect(22, 230, 206, 270)
         self._draw_panel(surface, left_card, border_color=COLOR_DANGER, alpha=195, radius=12)
         l_title = self.font_h2.render("ESQUIVA", True, COLOR_DANGER)
         surface.blit(l_title, l_title.get_rect(center=(left_card.centerx, left_card.top + 26)))
         for idx, txt in enumerate([
             "Meteoritos",
             "Láseres (aviso 1.5s)",
+            "Rayos laterales",
             "Paredes rojas",
             "Puño en corazón:",
             "¡Muévelo como escudo!",
         ]):
-            col = COLOR_HAND_FIST if idx >= 3 else COLOR_TEXT
+            col = COLOR_HAND_FIST if idx >= 4 else COLOR_TEXT
             t = self.font_small.render(txt, True, col)
             surface.blit(t, t.get_rect(center=(left_card.centerx, left_card.top + 68 + idx * 32)))
 
-        right_card = pygame.Rect(self.width - 228, 230, 206, 235)
+        right_card = pygame.Rect(self.width - 228, 230, 206, 270)
         self._draw_panel(surface, right_card, border_color=COLOR_SAFE, alpha=195, radius=12)
         r_title = self.font_h2.render("ATRAPA", True, COLOR_SAFE)
         surface.blit(r_title, r_title.get_rect(center=(right_card.centerx, right_card.top + 26)))
         for idx, (txt, col) in enumerate([
             ("Orbe Dorado (+250)", COLOR_ORB_GOLD),
             ("Orbe Verde (+1 Vida)", COLOR_ORB_HEAL),
+            ("Orbe Azul (Escudo 7s)", COLOR_ORB_SHIELD),
             ("Cierra el PUÑO cerca", COLOR_TEXT),
             ("para atraer el orbe", COLOR_TEXT),
             ("hacia tu corazón", COLOR_HAND_OPEN),
         ]):
             t = self.font_small.render(txt, True, col)
-            surface.blit(t, t.get_rect(center=(right_card.centerx, right_card.top + 68 + idx * 32)))
+            surface.blit(t, t.get_rect(center=(right_card.centerx, right_card.top + 62 + idx * 27)))
 
         bar_rect = pygame.Rect(0, self.height - 30, self.width, 30)
         bar_bg = pygame.Surface((bar_rect.w, bar_rect.h), pygame.SRCALPHA)

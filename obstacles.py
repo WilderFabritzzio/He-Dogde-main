@@ -77,6 +77,8 @@ class Meteor(Obstacle):
         vy: float = 240.0,
         rng: Optional[random.Random] = None,
         screen_size: tuple[int, int] = (WINDOW_WIDTH, WINDOW_HEIGHT),
+        explosive: bool = True,
+        explode_y: Optional[float] = None,
     ) -> None:
         super().__init__()
         self.x = float(x)
@@ -89,6 +91,9 @@ class Meteor(Obstacle):
         self.rot_speed = (rng.uniform(-2.6, 2.6) if rng else 1.5)
         self.trail: list[tuple[float, float]] = []
         self.exploded = False
+        self.explosive = bool(explosive)
+        # Altura aleatoria de detonación: puede ocurrir en la zona alta, media o baja.
+        self.explode_y = float(explode_y) if explode_y is not None else self._screen_h * 0.58
 
         # Build irregular polygon radii for distinctive rocky silhouette
         r_gen = rng if rng is not None else random
@@ -129,10 +134,13 @@ class Meteor(Obstacle):
             self.x = float(self._screen_w - self.radius - 8)
             self.vx = -abs(self.vx)
 
-        # Al llegar a la zona inferior, el meteorito estalla y deja fragmentos.
-        if self.y >= self._screen_h - self.radius - 8:
+        # Solo una parte de los meteoritos explota, a una altura aleatoria.
+        if self.explosive and self.y >= self.explode_y:
             self.alive = False
             self.exploded = True
+        elif self.y >= self._screen_h + self.radius + 8:
+            # Los meteoritos normales simplemente salen de la pantalla.
+            self.alive = False
 
     def draw(self, surface: pygame.Surface) -> None:
         # Short motion trail
@@ -750,7 +758,7 @@ class Orb(Obstacle):
         lifetime: float = 8.0,
     ) -> None:
         super().__init__()
-        if kind not in ("gold", "heal", "shield"):
+        if kind not in ("gold", "heal", "shield", "rainbow"):
             raise ValueError(f"Unknown orb kind: {kind}")
         self.base_x = float(x)
         self.base_y = float(y)
@@ -763,15 +771,26 @@ class Orb(Obstacle):
         self._phase = random.uniform(0.0, math.tau)
         self.grabbed_by: Optional[str] = None
 
-        color = {"gold": COLOR_ORB_GOLD, "heal": COLOR_ORB_HEAL, "shield": COLOR_ORB_SHIELD}[kind]
+        color = {"gold": COLOR_ORB_GOLD, "heal": COLOR_ORB_HEAL, "shield": COLOR_ORB_SHIELD,
+                 "rainbow": (255, 255, 255)}[kind]
         pad = 16
         size = (self.radius + pad) * 2
         self._sprite = pygame.Surface((size, size), pygame.SRCALPHA)
         center = (size // 2, size // 2)
-        pygame.draw.circle(self._sprite, (*color, 45), center, self.radius + pad)
-        pygame.draw.circle(self._sprite, (*color, 95), center, self.radius + 6)
-        pygame.draw.circle(self._sprite, color, center, self.radius)
-        pygame.draw.circle(self._sprite, (255, 255, 255), center, self.radius, width=2)
+        if kind == "rainbow":
+            rainbow = [(255, 65, 85), (255, 155, 55), (255, 225, 65),
+                       (65, 220, 120), (65, 170, 255), (165, 95, 255)]
+            pygame.draw.circle(self._sprite, (255, 255, 255, 35), center, self.radius + pad)
+            for idx, ring_color in enumerate(rainbow):
+                ring_radius = self.radius - idx * 3
+                if ring_radius > 2:
+                    pygame.draw.circle(self._sprite, ring_color, center, ring_radius)
+            pygame.draw.circle(self._sprite, (255, 255, 255), center, 6)
+        else:
+            pygame.draw.circle(self._sprite, (*color, 45), center, self.radius + pad)
+            pygame.draw.circle(self._sprite, (*color, 95), center, self.radius + 6)
+            pygame.draw.circle(self._sprite, color, center, self.radius)
+            pygame.draw.circle(self._sprite, (255, 255, 255), center, self.radius, width=2)
 
     def pull_toward(self, target_x: float, target_y: float, dt: float) -> None:
         """Magnetically pull the orb toward an active closed fist."""
@@ -824,6 +843,9 @@ class Orb(Obstacle):
             ]
             pygame.draw.polygon(surface, (235, 248, 255), pts)
             pygame.draw.polygon(surface, COLOR_ORB_SHIELD, pts, width=2)
+        elif self.kind == "rainbow":
+            label = _get_font(17, True).render("+2", True, (255, 255, 255))
+            surface.blit(label, label.get_rect(center=(cx, cy)))
         else:
             pts = [(cx, cy - 11), (cx + 9, cy), (cx, cy + 11), (cx - 9, cy)]
             pygame.draw.polygon(surface, (255, 252, 220), pts)

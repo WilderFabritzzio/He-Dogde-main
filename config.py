@@ -72,6 +72,8 @@ METEOR_RATE_MULT = 1.35          # más meteoritos por segundo
 METEOR_SPEED_MULT = 1.0          # multiplicador global de velocidad
 METEOR_PHASE_SPEED = (1.05, 1.15, 1.25, 1.35)  # velocidad por fase (sube en cada una)
 METEOR_DOUBLE_CHANCE = (0.0, 0.10, 0.18, 0.28)  # prob. de meteorito extra por fase
+METEOR_EXPLOSIVE_CHANCE = 0.45  # solo el 45% de los meteoritos explota
+RAINBOW_ORB_CHANCE = 0.035  # orbe arcoiris muy rara: 3.5%
 
 # Música de fondo
 MUSIC_VOLUME = 0.30

@@ -92,6 +92,11 @@ _TINT_PALETTES = {
         "glow": np.array([0.98, 0.78, 0.15], dtype=np.float32),
         "edge": np.array([255, 245, 180], dtype=np.uint8),
     },
+    "rainbow_glow": {
+        "fill": np.array([255, 105, 220], dtype=np.uint8),
+        "glow": np.array([0.95, 0.35, 0.82], dtype=np.float32),
+        "edge": np.array([255, 225, 250], dtype=np.uint8),
+    },
 }
 
 # Pose limb indices & connections (shoulders, elbows, wrists, hips, knees, ankles)

@@ -48,6 +48,8 @@ from config import (
     SURVIVAL_POINTS_PER_SECOND,
     SHIELD_DURATION,
     SHIELD_ORB_CHANCE,
+    METEOR_EXPLOSIVE_CHANCE,
+    RAINBOW_ORB_CHANCE,
     SIDE_BOLT_WARNING,
     SIDE_BOLT_LENGTH,
     SIDE_BOLT_THICKNESS,
@@ -630,6 +632,8 @@ class EsquivaLaSiluetaGame:
                 vy=vy,
                 rng=self.rng,
                 screen_size=(self.width, self.height),
+                explosive=(self.rng.random() < METEOR_EXPLOSIVE_CHANCE),
+                explode_y=self.rng.uniform(self.height * 0.28, self.height * 0.82),
             )
         )
 
@@ -755,7 +759,9 @@ class EsquivaLaSiluetaGame:
 
     def _spawn_orb(self) -> None:
         roll = self.rng.random()
-        if self.lives < MAX_LIVES and roll < 0.35:
+        if roll < RAINBOW_ORB_CHANCE:
+            kind = "rainbow"
+        elif self.lives < MAX_LIVES and roll < 0.35:
             kind = "heal"
         elif self.shield_timer <= 0.0 and self.rng.random() < SHIELD_ORB_CHANCE:
             kind = "shield"
@@ -898,7 +904,23 @@ class EsquivaLaSiluetaGame:
                 obs.grabbed_by = None
                 obs.alive = False
                 self.orbs_collected += 1
-                if obs.kind == "heal":
+                if obs.kind == "rainbow":
+                    old_lives = self.lives
+                    self.lives = min(MAX_LIVES, self.lives + 2)
+                    gained = self.lives - old_lives
+                    if gained > 0:
+                        self.floating_texts.append(
+                            FloatingText(f"+{gained} VIDAS", obs.x, obs.y, (255, 105, 220), life=1.3, size=27)
+                        )
+                    else:
+                        self.score += 800
+                        self.floating_texts.append(
+                            FloatingText("+800 PUNTOS", obs.x, obs.y, (255, 105, 220), life=1.2, size=25)
+                        )
+                    self.orb_flash_kind = "rainbow"
+                    self.orb_flash_timer = 0.35
+                    self._emit_burst(obs.x, obs.y, (255, 105, 220), count=32)
+                elif obs.kind == "heal":
                     if self.lives < MAX_LIVES:
                         self.lives += 1
                         self.floating_texts.append(
@@ -1073,6 +1095,7 @@ class EsquivaLaSiluetaGame:
                 return {
                     "heal": "heal_glow",
                     "shield": "shield_glow",
+                    "rainbow": "rainbow_glow",
                 }.get(self.orb_flash_kind, "gold_glow")
         return "normal"
 
@@ -1161,7 +1184,7 @@ class EsquivaLaSiluetaGame:
             hand = hand_map.get(obs.grabbed_by)
             if hand is None:
                 continue
-            col = COLOR_ORB_GOLD if obs.kind == "gold" else COLOR_ORB_HEAL
+            col = (255, 110, 220) if obs.kind == "rainbow" else (COLOR_ORB_GOLD if obs.kind == "gold" else COLOR_ORB_SHIELD if obs.kind == "shield" else COLOR_ORB_HEAL)
             hx, hy = int(round(hand.pos[0])), int(round(hand.pos[1]))
             ox, oy = int(round(obs.x)), int(round(obs.y))
             pygame.draw.line(surface, col, (hx, hy), (ox, oy), 5)
@@ -1486,6 +1509,7 @@ class EsquivaLaSiluetaGame:
             ("Orbe Dorado (+250)", COLOR_ORB_GOLD),
             ("Orbe Verde (+1 Vida)", COLOR_ORB_HEAL),
             ("Orbe Azul (Escudo 7s)", COLOR_ORB_SHIELD),
+            ("Orbe Arcoiris (+2 Vidas)", (255, 110, 220)),
             ("Cierra el PUÑO cerca", COLOR_TEXT),
             ("para atraer el orbe", COLOR_TEXT),
             ("hacia tu corazón", COLOR_HAND_OPEN),

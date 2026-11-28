@@ -805,7 +805,7 @@ class SilhouetteSegmenter:
                 # Suavizado adaptativo: si la mano va rápido, casi no se suaviza
                 # (así el puño no se queda "atrás" en movimientos veloces).
                 dist = math.hypot(h.pos[0] - prev.pos[0], h.pos[1] - prev.pos[1])
-                alpha = min(0.95, HAND_LERP_ALPHA + dist / 320.0)
+                alpha = min(0.98, HAND_LERP_ALPHA + dist / 260.0)
                 sx = prev.pos[0] + alpha * (h.pos[0] - prev.pos[0])
                 sy = prev.pos[1] + alpha * (h.pos[1] - prev.pos[1])
                 ovx, ovy = self._hand_vel.get(tid, (0.0, 0.0))
@@ -987,9 +987,11 @@ class SilhouetteSegmenter:
         self._prev_conf = smooth
 
         raw_mask = (smooth >= self._threshold).astype(np.uint8) * 255
-        raw_mask = cv2.morphologyEx(raw_mask, cv2.MORPH_OPEN, self._morph_kernel)
-        raw_mask = cv2.morphologyEx(raw_mask, cv2.MORPH_CLOSE, self._morph_kernel)
-        # Light dilation + Gaussian smoothing preserves fast-moving thin arms and hands
+        # Cerrar pequeños huecos primero ayuda a conservar brazos/manos; una sola
+        # apertura ligera elimina ruido sin borrar dedos o extremidades delgadas.
+        raw_mask = cv2.morphologyEx(raw_mask, cv2.MORPH_CLOSE, self._morph_kernel, iterations=2)
+        raw_mask = cv2.morphologyEx(raw_mask, cv2.MORPH_OPEN, self._morph_kernel, iterations=1)
+        # Dilation ligera y blur mantienen continuidad sin ensanchar demasiado la silueta.
         raw_mask = cv2.dilate(raw_mask, self._morph_kernel, iterations=1)
         raw_mask = cv2.GaussianBlur(raw_mask, (5, 5), 0)
         raw_mask = np.where(raw_mask > 110, np.uint8(255), np.uint8(0))

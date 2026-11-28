@@ -15,10 +15,10 @@ DEFAULT_FULLSCREEN = True
 CAMERA_WIDTH = 1280
 CAMERA_HEIGHT = 720
 CAMERA_FPS = 30
-SEG_WIDTH = 480
-SEG_HEIGHT = 270
-MASK_THRESHOLD = 0.55
-MASK_TEMPORAL_ALPHA = 0.65
+SEG_WIDTH = 640
+SEG_HEIGHT = 360
+MASK_THRESHOLD = 0.48
+MASK_TEMPORAL_ALPHA = 0.78
 SILHOUETTE_SCALE = 1.0
 
 # Vital Core, Pose limbs, and Hands gesture settings
@@ -36,10 +36,10 @@ MASK_CENTROID_MIN_PIXELS = 40
 # lo pierde con facilidad), entrada de mayor resolución y seguimiento estable.
 HAND_MIN_DETECTION_CONF = 0.35
 HAND_MIN_TRACKING_CONF = 0.35
-HAND_LERP_ALPHA = 0.50
-HAND_INPUT_WIDTH = 640          # resolución con la que se analizan las manos
-HAND_INPUT_HEIGHT = 360
-HAND_LOST_GRACE_FRAMES = 10     # fotogramas que se recuerda una mano perdida (~0.3 s)
+HAND_LERP_ALPHA = 0.68
+HAND_INPUT_WIDTH = 720          # mayor resolución para conservar detalles de los dedos
+HAND_INPUT_HEIGHT = 405
+HAND_LOST_GRACE_FRAMES = 12     # fotogramas que se recuerda una mano perdida (~0.3 s)
 HAND_MATCH_RADIUS = 320.0       # px máx. para considerar que es la misma mano
 HAND_FIST_CLOSE_FRAMES = 2      # fotogramas seguidos para confirmar puño cerrado
 HAND_FIST_OPEN_FRAMES = 3       # fotogramas seguidos para confirmar mano abierta

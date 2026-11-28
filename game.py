@@ -61,7 +61,7 @@ from config import (
     WINDOW_TITLE,
 )
 from config import CORE_CLAMP_TO_SILHOUETTE, METEOR_DOUBLE_CHANCE, METEOR_PHASE_SPEED, METEOR_RATE_MULT, METEOR_SPEED_MULT
-from obstacles import FloatingText, Laser, Meteor, Obstacle, Orb, Particle, SafeZoneWall, SideBolt
+from obstacles import FloatingText, Laser, Meteor, MeteorShard, Obstacle, Orb, Particle, SafeZoneWall, SideBolt
 from segmentation import HandState, SilhouetteSegmenter, TrackingFrame
 
 
@@ -633,6 +633,26 @@ class EsquivaLaSiluetaGame:
             )
         )
 
+    def _spawn_meteor_shards(self, x: float, y: float) -> None:
+        """Create a readable radial burst of small, half-heart-damage fragments."""
+        count = self.rng.randint(5, 7)
+        for i in range(count):
+            angle = (2.0 * math.pi * i / count) + self.rng.uniform(-0.18, 0.18)
+            speed = self.rng.uniform(155.0, 255.0)
+            self.obstacles.append(
+                MeteorShard(
+                    x=x, y=y,
+                    vx=math.cos(angle) * speed,
+                    vy=math.sin(angle) * speed - 35.0,
+                    radius=self.rng.randint(7, 11),
+                    screen_size=(self.width, self.height),
+                )
+            )
+        self._emit_burst(x, y, (255, 135, 75), count=30)
+        self.floating_texts.append(
+            FloatingText("¡METEORITO EXPLOSIVO!", x, y - 24, (255, 170, 105), life=1.0, size=19)
+        )
+
     def _spawn_laser(
         self,
         avoid_rect: Optional[pygame.Rect] = None,
@@ -919,7 +939,7 @@ class EsquivaLaSiluetaGame:
         if self.shield_timer > 0.0:
             for hazard in self.obstacles:
                 if (
-                    isinstance(hazard, Meteor)
+                    isinstance(hazard, (Meteor, MeteorShard))
                     and hazard.alive
                     and hazard.is_dangerous_now()
                     and hazard.collides_with_circle(cx, cy, CORE_RADIUS * 1.7)
@@ -936,11 +956,15 @@ class EsquivaLaSiluetaGame:
             if not obs.is_hazard or not obs.is_dangerous_now():
                 continue
             if obs.collides_with_circle(cx, cy, CORE_RADIUS):
-                self.lives = max(0, self.lives - 1)
+                damage = MeteorShard.damage if isinstance(obs, MeteorShard) else 1.0
+                self.lives = max(0.0, self.lives - damage)
                 self.hits_taken += 1
                 self.sfx.play("hit")
 
                 if isinstance(obs, Meteor):
+                    obs.alive = False
+                    fx_x, fx_y = obs.x, obs.y
+                elif isinstance(obs, MeteorShard):
                     obs.alive = False
                     fx_x, fx_y = obs.x, obs.y
                 elif isinstance(obs, Laser):
@@ -955,7 +979,6 @@ class EsquivaLaSiluetaGame:
                     fx_x, fx_y = cx, cy
 
                 self._emit_burst(fx_x, fx_y, COLOR_DANGER, count=24)
-
                 if self.lives <= 0:
                     self._clear_transient_effects(clear_invuln=True)
                     self.floating_texts.clear()
@@ -967,8 +990,9 @@ class EsquivaLaSiluetaGame:
                     self.invuln_timer = INVULNERABILITY_DURATION
                     self.hit_flash_timer = 0.30
                     self.screen_shake_timer = 0.26
+                    damage_label = "-0.5 VIDA" if damage < 1.0 else "-1 VIDA"
                     self.floating_texts.append(
-                        FloatingText("-1 VIDA", fx_x, max(115.0, fx_y - 26.0), COLOR_DANGER, life=1.1, size=28)
+                        FloatingText(damage_label, fx_x, max(115.0, fx_y - 26.0), COLOR_DANGER, life=1.1, size=25 if damage < 1.0 else 28)
                     )
                 break
 
@@ -995,8 +1019,11 @@ class EsquivaLaSiluetaGame:
 
         self._update_spawner(dt)
 
-        for obs in self.obstacles:
+        for obs in list(self.obstacles):
             obs.update(dt)
+            if isinstance(obs, Meteor) and obs.exploded:
+                obs.exploded = False
+                self._spawn_meteor_shards(obs.x, obs.y)
             if obs.just_activated:
                 if isinstance(obs, (Laser, SideBolt)):
                     self.sfx.play("laser_fire")
@@ -1313,12 +1340,19 @@ class EsquivaLaSiluetaGame:
             alpha=215,
             radius=12,
         )
-        lives_lbl = self.font_small.render(f"VIDAS   {self.lives} / {MAX_LIVES}", True, COLOR_MUTED)
+        lives_lbl = self.font_small.render(f"VIDAS   {self.lives:g} / {MAX_LIVES}", True, COLOR_MUTED)
         surface.blit(lives_lbl, (lives_card.left + 16, lives_card.top + 10))
         for i in range(MAX_LIVES):
             hx = lives_card.left + 34 + i * 48
             hy = lives_card.top + 48
-            self._draw_heart(surface, hx, hy, size=24, filled=(i < self.lives))
+            heart_fill = max(0.0, min(1.0, self.lives - i))
+            self._draw_heart(surface, hx, hy, size=24, filled=(heart_fill >= 1.0))
+            if 0.0 < heart_fill < 1.0:
+                # Representación visual de medio corazón sin cambiar el diseño del HUD.
+                self._draw_heart(surface, hx, hy, size=24, filled=True)
+                cover = pygame.Rect(hx, hy - 15, 16, 30)
+                pygame.draw.rect(surface, COLOR_HEART_EMPTY, cover)
+                pygame.draw.line(surface, (72, 92, 124), (hx, hy - 12), (hx, hy + 12), 1)
 
         if self.shield_timer > 0.0 or self.invuln_timer > 0.0:
             active_timer = self.shield_timer if self.shield_timer > 0.0 else self.invuln_timer

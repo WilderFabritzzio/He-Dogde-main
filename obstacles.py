@@ -88,6 +88,7 @@ class Meteor(Obstacle):
         self.angle = 0.0
         self.rot_speed = (rng.uniform(-2.6, 2.6) if rng else 1.5)
         self.trail: list[tuple[float, float]] = []
+        self.exploded = False
 
         # Build irregular polygon radii for distinctive rocky silhouette
         r_gen = rng if rng is not None else random
@@ -128,8 +129,10 @@ class Meteor(Obstacle):
             self.x = float(self._screen_w - self.radius - 8)
             self.vx = -abs(self.vx)
 
-        if self.y - self.radius > self._screen_h + 30:
+        # Al llegar a la zona inferior, el meteorito estalla y deja fragmentos.
+        if self.y >= self._screen_h - self.radius - 8:
             self.alive = False
+            self.exploded = True
 
     def draw(self, surface: pygame.Surface) -> None:
         # Short motion trail
@@ -183,6 +186,55 @@ class Meteor(Obstacle):
         if not self.is_dangerous_now():
             return False
         return math.hypot(cx - self.x, cy - self.y) <= (self.radius * 0.90 + radius)
+
+
+class MeteorShard(Obstacle):
+    """Small fragment released by an exploding meteor; deals half a heart."""
+
+    is_hazard = True
+    damage = 0.5
+
+    def __init__(
+        self, x: float, y: float, vx: float, vy: float,
+        radius: int = 10, screen_size: tuple[int, int] = (WINDOW_WIDTH, WINDOW_HEIGHT),
+    ) -> None:
+        super().__init__()
+        self.x, self.y = float(x), float(y)
+        self.vx, self.vy = float(vx), float(vy)
+        self.radius = int(radius)
+        self._screen_w, self._screen_h = screen_size
+        self.angle = 0.0
+        self.spin = 4.0 if vx >= 0 else -4.0
+
+    def update(self, dt: float) -> None:
+        self.x += self.vx * dt
+        self.y += self.vy * dt
+        self.vy += 115.0 * dt
+        self.angle += self.spin * dt
+        self.vx *= 0.995
+        if (self.x < -self.radius - 20 or self.x > self._screen_w + self.radius + 20
+                or self.y > self._screen_h + self.radius + 30 or self.y < -self.radius - 30):
+            self.alive = False
+
+    def draw(self, surface: pygame.Surface) -> None:
+        if not self.alive:
+            return
+        r = self.radius
+        points = []
+        for i, scale in enumerate((1.0, 0.72, 0.9, 0.65, 0.95)):
+            a = self.angle + i * (2.0 * math.pi / 5.0)
+            points.append((self.x + math.cos(a) * r * scale, self.y + math.sin(a) * r * scale))
+        pygame.draw.polygon(surface, (190, 75, 55), points)
+        pygame.draw.polygon(surface, (255, 175, 105), points, width=2)
+        pygame.draw.circle(surface, (255, 220, 160), (int(self.x), int(self.y)), max(2, r // 4))
+
+    def compute_overlap(self, player_mask: np.ndarray, total_player_px: Optional[int] = None) -> int:
+        return 0
+
+    def collides_with_circle(self, cx: float, cy: float, radius: float) -> bool:
+        if not self.is_dangerous_now():
+            return False
+        return math.hypot(cx - self.x, cy - self.y) <= self.radius + radius
 
 
 class Laser(Obstacle):

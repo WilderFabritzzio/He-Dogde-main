@@ -4,6 +4,8 @@ Videojuego arcade de supervivencia controlado con los movimientos del cuerpo y l
 
 El objetivo es esquivar meteoritos, fragmentos, láseres y rayos laterales durante una partida de **5 minutos**, recolectando orbes para conseguir puntos, recuperar vidas o activar un escudo.
 
+
+Este juego se creo mediante mi grupo de Procesamiento de imagenes en la universidad y ahora pasara a modo desarrollo compartiendo el codigo con mi compañero para poder mejorarlo
 ---
 
 ## Características principales
